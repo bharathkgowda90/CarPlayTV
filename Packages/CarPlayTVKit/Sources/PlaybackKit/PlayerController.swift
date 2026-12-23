@@ -50,6 +50,7 @@ public final class PlayerController {
     @ObservationIgnored private var hosts: [WeakHost] = []
     @ObservationIgnored private var triedSoftwareForLine = false
     @ObservationIgnored private var lineStartPosition: Double?
+    @ObservationIgnored private var hasEnded = false
     @ObservationIgnored private var subtitleCues: [SubtitleCue] = []
     @ObservationIgnored private var ticker: Timer?
     @ObservationIgnored private var lastProgressReport = Date.distantPast
@@ -80,8 +81,9 @@ public final class PlayerController {
         return queue[currentIndex]
     }
 
-    public var isLive: Bool { currentChannel?.isLive ?? false }
-    public var canSeek: Bool { !isLive && duration != nil }
+    /// Playlists can't say whether a link is live; a known length means it isn't.
+    public var isLive: Bool { (currentChannel?.isLive ?? false) && duration == nil }
+    public var canSeek: Bool { duration != nil }
 
     /// Plays `channel`. Pass `queue` so next/previous move through that list.
     public func play(_ channel: Channel, in queue: [Channel]? = nil) {
@@ -104,7 +106,14 @@ public final class PlayerController {
         play(Channel(name: title ?? url.lastPathComponent, streamURLs: [url], kind: kind))
     }
 
-    public func resume() { engine.play() }
+    public func resume() {
+        // After the end, "play" starts over: the software decoder needs a reload for that.
+        if hasEnded, currentChannel != nil {
+            startLine(startAt: nil)
+            return
+        }
+        engine.play()
+    }
     public func pause() {
         engine.pause()
         reportProgress(force: true)
@@ -127,6 +136,10 @@ public final class PlayerController {
 
     public func seek(to seconds: Double) {
         guard canSeek else { return }
+        if hasEnded {
+            startLine(startAt: max(0, seconds))
+            return
+        }
         let target = min(max(0, seconds), duration ?? seconds)
         engine.seek(to: target)
         currentTime = target
@@ -258,6 +271,7 @@ public final class PlayerController {
 
     private func load(_ url: URL, software: Bool, startAt: Double?) {
         errorMessage = nil
+        hasEnded = false
         isLoading = true
         currentTime = startAt ?? 0
         duration = nil
@@ -305,6 +319,7 @@ public final class PlayerController {
             handleFailure(message)
         case .ended:
             reportProgress(force: true)
+            hasEnded = true
             isPlaying = false
             updateNowPlaying(force: true)
         case .tracksChanged:

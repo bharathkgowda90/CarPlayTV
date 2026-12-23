@@ -47,10 +47,13 @@ struct RootView: View {
     private func open(_ url: URL) {
         let ext = url.pathExtension.lowercased()
         if ext == "m3u" || ext == "m3u8" {
+            guard model.canAddSource else {
+                model.paywallReason = "The free version includes one source. Upgrade to add more."
+                return
+            }
             let scoped = url.startAccessingSecurityScopedResource()
             defer { if scoped { url.stopAccessingSecurityScopedResource() } }
-            let support = FileManager.default.urls(for: .applicationSupportDirectory, in: .userDomainMask)[0]
-            let copy = support.appendingPathComponent("Playlists", isDirectory: true)
+            let copy = model.playlistsDirectory
             do {
                 try FileManager.default.createDirectory(at: copy, withIntermediateDirectories: true)
                 let destination = copy.appendingPathComponent(UUID().uuidString + "." + ext)

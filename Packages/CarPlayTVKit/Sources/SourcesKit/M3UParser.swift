@@ -1,8 +1,15 @@
 import Foundation
 
-public enum M3UParserError: Error, Equatable {
+public enum M3UParserError: LocalizedError, Equatable {
     case empty
     case noEntries
+
+    public var errorDescription: String? {
+        switch self {
+        case .empty: return "The playlist is empty."
+        case .noEntries: return "No channels were found. Check that the link points to an M3U playlist."
+        }
+    }
 }
 
 /// Parses M3U / M3U8 (extended) playlists as used by IPTV providers.
@@ -14,7 +21,14 @@ public struct M3UParser: Sendable {
         self.mergeDuplicates = mergeDuplicates
     }
 
-    public func parse(_ text: String) throws -> [Channel] {
+    /// True for an HLS stream manifest: one stream, not a list of channels. Both use
+    /// `.m3u8` and `#EXTM3U`; only HLS has the `#EXT-X-` stream tags.
+    public static func isHLSStream(_ text: String) -> Bool {
+        text.contains("#EXT-X-STREAM-INF") || text.contains("#EXT-X-TARGETDURATION")
+    }
+
+    /// - Parameter baseURL: where the playlist came from, to resolve relative entries.
+    public func parse(_ text: String, baseURL: URL? = nil) throws -> [Channel] {
         guard !text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty else { throw M3UParserError.empty }
 
         var channels: [Channel] = []
@@ -38,7 +52,7 @@ public struct M3UParser: Sendable {
             }
             if line.hasPrefix("#") { continue }
 
-            guard let url = Self.makeURL(line) else {
+            guard let url = Self.makeURL(line, baseURL: baseURL) else {
                 pending = nil
                 continue
             }
@@ -54,7 +68,8 @@ public struct M3UParser: Sendable {
                 continue
             }
             indexByKey[key] = channels.count
-            channels.append(Channel(name: entry.name, group: group, logoURL: entry.logoURL, tvgID: entry.tvgID, streamURLs: [url]))
+            channels.append(Channel(name: entry.name, group: group, logoURL: entry.logoURL, tvgID: entry.tvgID, streamURLs: [url],
+                                    kind: Self.kind(for: url)))
         }
 
         guard !channels.isEmpty else { throw M3UParserError.noEntries }
@@ -106,10 +121,19 @@ public struct M3UParser: Sendable {
         )
     }
 
-    private static func makeURL(_ string: String) -> URL? {
+    /// Playlists mix live channels with movies. Files can be seeked and resumed.
+    private static func kind(for url: URL) -> Channel.Kind {
+        let fileExtensions: Set<String> = ["mp4", "m4v", "mov", "mkv", "avi", "webm", "wmv", "flv"]
+        return fileExtensions.contains(url.pathExtension.lowercased()) ? .movie : .live
+    }
+
+    private static func makeURL(_ string: String, baseURL: URL?) -> URL? {
         let url = URL(string: string)
             ?? string.addingPercentEncoding(withAllowedCharacters: .urlQueryAllowed).flatMap(URL.init(string:))
-        guard let url, url.scheme != nil else { return nil }
-        return url
+        guard let url else { return nil }
+        if url.scheme != nil { return url }
+        // Only path-like lines are relative entries; anything else is junk text.
+        guard let baseURL, !string.contains(" "), string.contains("/") || string.contains(".") else { return nil }
+        return URL(string: url.relativeString, relativeTo: baseURL)?.absoluteURL
     }
 }

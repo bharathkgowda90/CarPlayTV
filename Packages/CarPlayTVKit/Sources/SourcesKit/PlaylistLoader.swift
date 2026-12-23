@@ -25,6 +25,14 @@ public enum PlaylistLoader {
             }
             data = body
         }
-        return try parser.parse(String(decoding: data, as: UTF8.self))
+        return try channels(from: String(decoding: data, as: UTF8.self), url: url, parser: parser)
+    }
+
+    /// A link to a single HLS stream becomes one channel; anything else is parsed as a list.
+    static func channels(from text: String, url: URL, parser: M3UParser = M3UParser()) throws -> [Channel] {
+        if !url.isFileURL, M3UParser.isHLSStream(text) {
+            return [Channel(name: url.host ?? "Stream", streamURLs: [url])]
+        }
+        return try parser.parse(text, baseURL: url.isFileURL ? nil : url)
     }
 }

@@ -48,6 +48,13 @@ public struct Channel: Identifiable, Hashable, Sendable, Codable {
         self.containerID = containerID
     }
 
+    /// Copy with its stream URLs rewritten.
+    public func mappingURLs(_ transform: (URL) -> URL) -> Channel {
+        var copy = self
+        copy.streamURLs = streamURLs.map(transform)
+        return copy
+    }
+
     public var isPlayable: Bool { !streamURLs.isEmpty }
     public var isContainer: Bool { kind == .series }
     public var isLive: Bool { kind == .live }

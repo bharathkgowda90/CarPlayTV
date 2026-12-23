@@ -54,6 +54,30 @@ final class LibraryStoreTests: XCTestCase {
         XCTAssertNil(store.password(for: source))
     }
 
+    func testAddingSameSourceAgainReplacesIt() {
+        let store = makeStore()
+        var source = Source(name: "Home", kind: .xtream(server: URL(string: "http://a.example")!, username: "me"))
+        store.addSource(source, password: "wrong")
+        source.name = "Home 2"
+        store.addSource(source, password: "right")
+        XCTAssertEqual(store.sources, [source])
+        XCTAssertEqual(store.password(for: source), "right")
+    }
+
+    func testSavedFileURLsAreRelocated() {
+        let old = URL(fileURLWithPath: "/old/Videos/trip.mp4"), new = URL(fileURLWithPath: "/new/Videos/trip.mp4")
+        let video = Channel(id: "local:trip.mp4", name: "trip", streamURLs: [old], kind: .video)
+        let store = makeStore()
+        store.toggleFavorite(video)
+        store.recordProgress(for: video, position: 100, duration: 1000)
+        store.addSource(Source(name: "File", kind: .m3u(url: old)))
+
+        let reloaded = LibraryStore(directory: directory) { $0 == old ? new : $0 }
+        XCTAssertEqual(reloaded.favorites[0].streamURLs, [new])
+        XCTAssertEqual(reloaded.history[0].channel.streamURLs, [new])
+        XCTAssertEqual(reloaded.sources[0].kind, .m3u(url: new))
+    }
+
     func testFavoritesToggleAndPersist() {
         let store = makeStore()
         let item = movie("A")

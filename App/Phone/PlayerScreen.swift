@@ -24,6 +24,7 @@ struct MiniPlayerBar: View {
             Button { player.togglePlayPause() } label: {
                 Image(systemName: player.isPlaying ? "pause.fill" : "play.fill").font(.title3)
             }
+            .accessibilityLabel(player.isPlaying ? "Pause" : "Play")
             Button { player.next() } label: { Image(systemName: "forward.fill").font(.title3) }
         }
         .padding(10)
@@ -64,6 +65,7 @@ struct PlayerScreen: View {
                             }
                             HStack {
                                 Text(Format.time(scrubPosition ?? player.currentTime))
+                                    .accessibilityIdentifier("elapsed")
                                 Spacer()
                                 Text("-" + Format.time(duration - (scrubPosition ?? player.currentTime)))
                             }
@@ -134,6 +136,7 @@ struct PlayerScreen: View {
             Button { player.togglePlayPause() } label: {
                 Image(systemName: player.isPlaying ? "pause.circle.fill" : "play.circle.fill").font(.system(size: 52))
             }
+            .accessibilityLabel(player.isPlaying ? "Pause" : "Play")
             Spacer()
             if player.canSeek {
                 Button { player.skip(by: 15) } label: { Image(systemName: "goforward.15") }

@@ -24,11 +24,35 @@ jobs:
       - name: Generate Xcode project
         run: xcodegen generate
 
-      - name: Build app for iOS Simulator
+      - name: Pick an iPhone simulator
         run: |
-          xcodebuild build \
+          id=$(xcrun simctl list devices available -j | python3 -c "
+          import json,sys
+          runtimes=json.load(sys.stdin)['devices']
+          best=max((r for r in runtimes if 'iOS' in r and any('iPhone' in d['name'] for d in runtimes[r])),
+                   key=lambda r:[int(x) for x in r.split('iOS-')[1].split('-')])
+          d=next(d for d in runtimes[best] if 'iPhone' in d['name'])
+          print(d['udid']); print(best, d['name'], file=sys.stderr)")
+          echo "SIM_ID=$id" >> "$GITHUB_ENV"
+
+      - name: Build and run the app in the simulator
+        run: |
+          xcodebuild test \
             -project CarPlayTV.xcodeproj \
             -scheme CarPlayTV \
-            -destination 'generic/platform=iOS Simulator' \
-            -configuration Debug \
-            CODE_SIGNING_ALLOWED=NO
+            -destination "id=$SIM_ID" \
+            -resultBundlePath Smoke.xcresult \
+            CODE_SIGN_IDENTITY=- DEVELOPMENT_TEAM=
+
+      - name: Collect screenshots
+        if: always()
+        run: |
+          mkdir -p screenshots
+          xcrun xcresulttool export attachments --path Smoke.xcresult --output-path screenshots || true
+          ls -la screenshots
+
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: screenshots
+          path: screenshots

@@ -50,6 +50,8 @@ final class AppModel {
 
     /// Folder for imported videos. It's in Documents so it also shows in the Files app.
     let localVideosDirectory: URL
+    /// Copies of .m3u files opened from other apps.
+    let playlistsDirectory: URL
 
     @ObservationIgnored private let healthChecker = HealthChecker()
     @ObservationIgnored private var healthTask: Task<Void, Never>?
@@ -60,8 +62,18 @@ final class AppModel {
         let fileManager = FileManager.default
         let support = fileManager.urls(for: .applicationSupportDirectory, in: .userDomainMask)[0]
         let documents = fileManager.urls(for: .documentDirectory, in: .userDomainMask)[0]
-        library = LibraryStore(directory: support.appendingPathComponent("Library", isDirectory: true))
-        localVideosDirectory = documents.appendingPathComponent("Videos", isDirectory: true)
+        let videos = documents.appendingPathComponent("Videos", isDirectory: true)
+        let playlists = support.appendingPathComponent("Playlists", isDirectory: true)
+        localVideosDirectory = videos
+        playlistsDirectory = playlists
+        library = LibraryStore(directory: support.appendingPathComponent("Library", isDirectory: true)) { url in
+            guard url.isFileURL else { return url }
+            switch url.deletingLastPathComponent().lastPathComponent {
+            case "Videos": return videos.appendingPathComponent(url.lastPathComponent)
+            case "Playlists": return playlists.appendingPathComponent(url.lastPathComponent)
+            default: return url
+            }
+        }
         try? fileManager.createDirectory(at: localVideosDirectory, withIntermediateDirectories: true)
 
         player.softwareEngineFactory = { VLCEngine() }
@@ -161,6 +173,7 @@ final class AppModel {
 
     func addSource(_ source: Source, password: String?) async {
         library.addSource(source, password: password)
+        providers[source.id] = nil
         await reload(source)
         startHealthCheck()
     }
@@ -221,10 +234,16 @@ final class AppModel {
 
     // MARK: - Health checks
 
-    func startHealthCheck() {
+    /// Xtream accounts usually allow one connection at a time, so probing them could cut
+    /// off playback or get the account blocked. They're checked only when asked.
+    func startHealthCheck(includeXtream: Bool = false) {
         healthTask?.cancel()
-        guard settings.healthCheckEnabled else { return }
-        let live = Array(contents.flatMap { $0.groups.flatMap(\.channels) }.filter(\.isLive).prefix(3000))
+        guard settings.healthCheckEnabled || includeXtream else { return }
+        let checked = contents.filter { content in
+            if case .xtream = content.source.kind { return includeXtream }
+            return true
+        }
+        let live = Array(checked.flatMap { $0.groups.flatMap(\.channels) }.filter(\.isLive).prefix(3000))
         guard !live.isEmpty else { return }
         healthTask = Task { [weak self, healthChecker] in
             await healthChecker.check(live) { id, result in
@@ -236,7 +255,7 @@ final class AppModel {
 
     func recheckHealth() {
         health = [:]
-        startHealthCheck()
+        startHealthCheck(includeXtream: true)
     }
 
     private func receiveHealth(id: String, result: StreamHealth) {

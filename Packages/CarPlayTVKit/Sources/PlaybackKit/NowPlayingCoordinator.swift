@@ -54,14 +54,14 @@ final class NowPlayingCoordinator {
 
     func update(channel: Channel, isPlaying: Bool, time: Double, duration: Double?) {
         let center = MPRemoteCommandCenter.shared()
-        let seekable = !channel.isLive && duration != nil
+        let seekable = duration != nil
         center.changePlaybackPositionCommand.isEnabled = seekable
         center.skipForwardCommand.isEnabled = seekable
         center.skipBackwardCommand.isEnabled = seekable
 
         var info: [String: Any] = [
             MPMediaItemPropertyTitle: channel.name,
-            MPNowPlayingInfoPropertyIsLiveStream: channel.isLive,
+            MPNowPlayingInfoPropertyIsLiveStream: channel.isLive && duration == nil,
             MPNowPlayingInfoPropertyElapsedPlaybackTime: time,
             MPNowPlayingInfoPropertyPlaybackRate: isPlaying ? 1.0 : 0.0,
             MPNowPlayingInfoPropertyMediaType: MPNowPlayingInfoMediaType.video.rawValue,

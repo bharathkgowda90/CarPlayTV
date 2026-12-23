@@ -23,7 +23,8 @@ targets:
     type: application
     platform: iOS
     sources: [App]
-    scheme: {}
+    scheme:
+      testTargets: [CarPlayTVUITests]
     dependencies:
       - package: CarPlayTVKit
         product: SourcesKit
@@ -58,6 +59,8 @@ targets:
       path: App/Info.plist
       properties:
         CFBundleDisplayName: CarPlayTV
+        CFBundleShortVersionString: $(MARKETING_VERSION)
+        CFBundleVersion: $(CURRENT_PROJECT_VERSION)
         UILaunchScreen: {}
         UISupportedInterfaceOrientations:
           - UIInterfaceOrientationPortrait
@@ -109,6 +112,8 @@ targets:
       path: Widgets/Info.plist
       properties:
         CFBundleDisplayName: CarPlayTV
+        CFBundleShortVersionString: $(MARKETING_VERSION)
+        CFBundleVersion: $(CURRENT_PROJECT_VERSION)
         NSExtension:
           NSExtensionPointIdentifier: com.apple.widgetkit-extension
 
@@ -129,7 +134,21 @@ targets:
       path: BroadcastExtension/Info.plist
       properties:
         CFBundleDisplayName: CarPlayTV Mirror
+        CFBundleShortVersionString: $(MARKETING_VERSION)
+        CFBundleVersion: $(CURRENT_PROJECT_VERSION)
         NSExtension:
           NSExtensionPointIdentifier: com.apple.broadcast-services-upload
           NSExtensionPrincipalClass: $(PRODUCT_MODULE_NAME).SampleHandler
           RPBroadcastProcessMode: RPBroadcastProcessModeSampleBuffer
+
+  CarPlayTVUITests:
+    type: bundle.ui-testing
+    platform: iOS
+    sources: [UITests]
+    dependencies:
+      - target: CarPlayTV
+    settings:
+      base:
+        PRODUCT_BUNDLE_IDENTIFIER: com.bharathkgowda.carplaytv.uitests
+        GENERATE_INFOPLIST_FILE: YES
+        TARGETED_DEVICE_FAMILY: "1"

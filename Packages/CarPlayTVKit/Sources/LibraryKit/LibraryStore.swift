@@ -30,19 +30,33 @@ public final class LibraryStore {
     @ObservationIgnored private let directory: URL
     @ObservationIgnored private let passwordStore: PasswordStore
 
-    public init(directory: URL, passwordStore: PasswordStore = .keychain) {
+    /// - Parameter relocate: maps saved file URLs to where they are now. iOS moves the app's
+    ///   container on updates, so absolute paths saved earlier stop working.
+    public init(directory: URL, passwordStore: PasswordStore = .keychain, relocate: (URL) -> URL = { $0 }) {
         self.directory = directory
         self.passwordStore = passwordStore
         try? FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
-        sources = load([Source].self, from: "sources.json") ?? []
-        favorites = load([Channel].self, from: "favorites.json") ?? []
-        history = load([WatchEntry].self, from: "history.json") ?? []
+        sources = (load([Source].self, from: "sources.json") ?? []).map { source in
+            guard case .m3u(let url) = source.kind else { return source }
+            var moved = source
+            moved.kind = .m3u(url: relocate(url))
+            return moved
+        }
+        favorites = (load([Channel].self, from: "favorites.json") ?? []).map { $0.mappingURLs(relocate) }
+        history = (load([WatchEntry].self, from: "history.json") ?? []).map {
+            WatchEntry(channel: $0.channel.mappingURLs(relocate), position: $0.position, duration: $0.duration, updatedAt: $0.updatedAt)
+        }
     }
 
     // MARK: - Sources
 
     public func addSource(_ source: Source, password: String? = nil) {
-        sources.append(source)
+        // Saving again after a failed sign-in must replace the source, not duplicate it.
+        if let index = sources.firstIndex(where: { $0.id == source.id }) {
+            sources[index] = source
+        } else {
+            sources.append(source)
+        }
         if let password { passwordStore.set(password, source.passwordAccount) }
         save(sources, to: "sources.json")
     }
