@@ -111,7 +111,7 @@ struct ChannelTile: View {
                 .foregroundStyle(isCurrent ? Theme.amber : Theme.reflective)
                 .lineLimit(1)
         }
-        .frame(width: width ?? nil)
+        .frame(width: width)
         .contentShape(Rectangle())
         .accessibilityElement(children: .ignore)
         .accessibilityLabel(channel.name)

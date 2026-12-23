@@ -114,6 +114,20 @@ struct PlayerScreen: View {
         }
     }
 
+    /// Without Pro the paywall opens over the player. With Pro, the player has to finish
+    /// closing first: iOS shows only one full-screen cover at a time.
+    private func openCarMode() {
+        guard model.pro.isPro else {
+            model.openCarMode()
+            return
+        }
+        dismiss()
+        Task {
+            try? await Task.sleep(for: .milliseconds(600))
+            model.openCarMode()
+        }
+    }
+
     private func videoArea(_ player: PlayerController) -> some View {
         ZStack {
             Color.black
@@ -141,7 +155,7 @@ struct PlayerScreen: View {
     private func options(_ player: PlayerController) -> some View {
         VStack(alignment: .leading, spacing: 12) {
             LazyVGrid(columns: [GridItem(.adaptive(minimum: 150), spacing: 10)], spacing: 10) {
-                Button { dismiss(); model.openCarMode() } label: { optionLabel("Car Mode", icon: "steeringwheel") }
+                Button(action: openCarMode) { optionLabel("Car Mode", icon: "steeringwheel") }
                 Button {
                     player.setVideoGravity(player.videoGravity == .resizeAspectFill ? .resizeAspect : .resizeAspectFill)
                 } label: {
