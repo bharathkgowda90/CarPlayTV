@@ -37,6 +37,7 @@ struct CastView: View {
                     Text("Puts your whole iPhone screen on the car display, so any app works — even ones without a Cast button. Frames go over the CarPlay connection, not the network. Apps that protect their video (most paid streaming services) show black when mirrored.")
                 }
             }
+            .themedList()
             .navigationTitle("Cast & Mirror")
         }
     }

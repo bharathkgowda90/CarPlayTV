@@ -55,6 +55,7 @@ struct SettingsView: View {
                         .foregroundStyle(.secondary)
                 }
             }
+            .themedList()
             .navigationTitle("Settings")
         }
     }

@@ -39,7 +39,7 @@ public enum MediaProviderFactory {
     ) throws -> any MediaProvider {
         switch source.kind {
         case .m3u(let url):
-            return M3UProvider(url: url, sourceID: source.id, session: session)
+            return M3UProvider(url: url, sourceID: source.id, name: source.name, session: session)
         case .xtream(let server, let username):
             guard let password else { throw MediaProviderError.missingPassword }
             return XtreamProvider(server: server, username: username, password: password, sourceID: source.id, session: session)

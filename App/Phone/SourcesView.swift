@@ -67,6 +67,7 @@ struct SourcesView: View {
                     Text("Imported videos play offline. Formats include MP4, MOV, MKV, AVI and more.")
                 }
             }
+            .themedList()
             .navigationTitle("Sources")
             .toolbar { EditButton() }
             .sheet(item: $editing) { draft in SourceEditor(draft: draft) }

@@ -1,6 +1,7 @@
 import MirrorKit
 import Observation
 import PlaybackKit
+import SwiftUI
 import UIKit
 
 /// Root view controller of the CarPlay window: full-screen video, plus a message when
@@ -11,6 +12,7 @@ final class VideoCanvasViewController: UIViewController {
     private let videoHost = VideoHostView(priority: 10)
     private let mirrorView = MirrorDisplayView()
     private let messageLabel = UILabel()
+    private let logo = UIHostingController(rootView: RoadMarkView(size: 64))
     private let spinner = UIActivityIndicatorView(style: .large)
 
     init(model: AppModel) {
@@ -24,7 +26,7 @@ final class VideoCanvasViewController: UIViewController {
 
     override func viewDidLoad() {
         super.viewDidLoad()
-        view.backgroundColor = .black
+        view.backgroundColor = Theme.uiNight
 
         videoHost.frame = view.bounds
         videoHost.autoresizingMask = [.flexibleWidth, .flexibleHeight]
@@ -37,12 +39,18 @@ final class VideoCanvasViewController: UIViewController {
         view.addSubview(mirrorView)
         model.mirror.register(mirrorView)
 
-        messageLabel.textColor = .white
-        messageLabel.font = .systemFont(ofSize: 22, weight: .semibold)
+        messageLabel.textColor = Theme.uiReflective
+        messageLabel.font = .systemFont(ofSize: 24, weight: .bold, width: .expanded)
         messageLabel.textAlignment = .center
         messageLabel.numberOfLines = 0
         messageLabel.translatesAutoresizingMaskIntoConstraints = false
         view.addSubview(messageLabel)
+
+        addChild(logo)
+        logo.view.backgroundColor = .clear
+        logo.view.translatesAutoresizingMaskIntoConstraints = false
+        view.addSubview(logo.view)
+        logo.didMove(toParent: self)
 
         spinner.color = .white
         spinner.translatesAutoresizingMaskIntoConstraints = false
@@ -53,6 +61,8 @@ final class VideoCanvasViewController: UIViewController {
             messageLabel.centerYAnchor.constraint(equalTo: guide.centerYAnchor),
             messageLabel.leadingAnchor.constraint(equalTo: guide.leadingAnchor, constant: 24),
             messageLabel.trailingAnchor.constraint(equalTo: guide.trailingAnchor, constant: -24),
+            logo.view.centerXAnchor.constraint(equalTo: guide.centerXAnchor),
+            logo.view.bottomAnchor.constraint(equalTo: messageLabel.topAnchor, constant: -16),
             spinner.centerXAnchor.constraint(equalTo: guide.centerXAnchor),
             spinner.centerYAnchor.constraint(equalTo: guide.centerYAnchor),
         ])
@@ -83,18 +93,21 @@ final class VideoCanvasViewController: UIViewController {
 
         let message: String?
         if !videoAllowed {
-            message = "Video paused while driving.\nAudio keeps playing."
+            message = "Moving: sound only"
         } else if mirroring {
             message = nil
         } else if let error = player.errorMessage {
             message = error
         } else if player.currentChannel == nil {
-            message = "Tap Browse, or pick something on your iPhone."
+            message = "Tap Browse to pick something to watch"
         } else {
             message = nil
         }
         messageLabel.text = message
         messageLabel.isHidden = message == nil
+        logo.view.isHidden = message == nil
+        // An empty player surface is opaque black; hide it so the idle screen shows through.
+        if player.currentChannel == nil { videoHost.isHidden = true }
 
         if player.isLoading && videoAllowed { spinner.startAnimating() } else { spinner.stopAnimating() }
     }

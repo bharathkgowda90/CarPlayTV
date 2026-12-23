@@ -3,32 +3,53 @@ import PlaybackKit
 import SwiftUI
 import UniformTypeIdentifiers
 
+/// Sits above the tab bar while something is playing.
 struct MiniPlayerBar: View {
     @Environment(AppModel.self) private var model
     let open: () -> Void
 
     var body: some View {
         let player = model.player
-        HStack(spacing: 12) {
-            Button(action: open) {
-                HStack {
-                    ArtworkView(url: player.currentChannel?.logoURL)
-                    VStack(alignment: .leading) {
-                        Text(player.currentChannel?.name ?? "").lineLimit(1).foregroundStyle(.primary)
-                        Text(model.isCarConnected ? "On the car display" : (player.isLoading ? "Loading…" : player.engineKind == .software ? "Software decoder" : ""))
-                            .font(.caption).foregroundStyle(.secondary)
+        if let channel = player.currentChannel {
+            HStack(spacing: 4) {
+                Button(action: open) {
+                    HStack(spacing: 12) {
+                        ArtworkView(channel: channel, fills: channel.kind != .live)
+                            .frame(width: 56, height: 36)
+                            .clipShape(RoundedRectangle(cornerRadius: 6))
+                        VStack(alignment: .leading, spacing: 1) {
+                            Text(channel.name).font(.subheadline.weight(.semibold)).lineLimit(1)
+                                .foregroundStyle(Theme.reflective)
+                            Text(status(player)).font(.caption).foregroundStyle(Theme.secondaryText).lineLimit(1)
+                        }
+                        Spacer(minLength: 0)
                     }
-                    Spacer()
+                    .contentShape(Rectangle())
                 }
+                .accessibilityIdentifier("open-player")
+                Button { player.togglePlayPause() } label: {
+                    Image(systemName: player.isPlaying ? "pause.fill" : "play.fill").frame(width: 44, height: 44)
+                }
+                .accessibilityLabel(player.isPlaying ? "Pause" : "Play")
+                Button { player.next() } label: {
+                    Image(systemName: "forward.fill").frame(width: 44, height: 44)
+                }
+                .accessibilityLabel("Next")
             }
-            Button { player.togglePlayPause() } label: {
-                Image(systemName: player.isPlaying ? "pause.fill" : "play.fill").font(.title3)
-            }
-            .accessibilityLabel(player.isPlaying ? "Pause" : "Play")
-            Button { player.next() } label: { Image(systemName: "forward.fill").font(.title3) }
+            .font(.title3)
+            .foregroundStyle(Theme.reflective)
+            .buttonStyle(TileButtonStyle())
+            .padding(8)
+            .background(Theme.raised, in: RoundedRectangle(cornerRadius: 14))
+            .padding(.horizontal, 12)
+            .padding(.bottom, 6)
         }
-        .padding(10)
-        .background(.regularMaterial, in: RoundedRectangle(cornerRadius: 14))
+    }
+
+    private func status(_ player: PlayerController) -> String {
+        if player.errorMessage != nil { return "Couldn't play" }
+        if player.isLoading { return "Loading…" }
+        return model.isCarConnected ? "On the car display" : "On this iPhone"
     }
 }
 
@@ -37,65 +58,53 @@ struct PlayerScreen: View {
     @Environment(\.dismiss) private var dismiss
     @State private var importingSubtitles = false
     @State private var subtitleError: String?
-    @State private var scrubPosition: Double?
 
     var body: some View {
         let player = model.player
         NavigationStack {
             ScrollView {
-                VStack(alignment: .leading, spacing: 16) {
+                VStack(alignment: .leading, spacing: 24) {
                     videoArea(player)
-
-                    VStack(alignment: .leading, spacing: 4) {
-                        Text(player.currentChannel?.name ?? "Nothing playing").font(.title3.bold())
-                        if let group = player.currentChannel?.group { Text(group).foregroundStyle(.secondary) }
-                        if let error = player.errorMessage { Text(error).foregroundStyle(.red).font(.callout) }
-                    }
-
-                    if player.canSeek, let duration = player.duration {
-                        VStack(spacing: 2) {
-                            Slider(value: Binding(
-                                get: { scrubPosition ?? player.currentTime },
-                                set: { scrubPosition = $0 }
-                            ), in: 0...max(duration, 1)) { editing in
-                                if !editing, let target = scrubPosition {
-                                    player.seek(to: target)
-                                    scrubPosition = nil
-                                }
+                    VStack(alignment: .leading, spacing: 24) {
+                        VStack(alignment: .leading, spacing: 4) {
+                            Text(player.currentChannel?.name ?? "Nothing playing")
+                                .font(.signage(.title2)).foregroundStyle(Theme.reflective)
+                            if let group = player.currentChannel?.group {
+                                Text(group).foregroundStyle(Theme.secondaryText)
                             }
-                            HStack {
-                                Text(Format.time(scrubPosition ?? player.currentTime))
-                                    .accessibilityIdentifier("elapsed")
-                                Spacer()
-                                Text("-" + Format.time(duration - (scrubPosition ?? player.currentTime)))
+                            if let error = player.errorMessage {
+                                Text(error).foregroundStyle(Theme.alert)
                             }
-                            .font(.caption.monospacedDigit())
-                            .foregroundStyle(.secondary)
                         }
-                    } else if player.isLive {
-                        Label("Live", systemImage: "dot.radiowaves.left.and.right").font(.caption.bold()).foregroundStyle(.red)
+                        ScrubBar()
+                        TransportControls(size: 64)
+                        options(player)
+                        upNext(player)
                     }
-
-                    transportControls(player)
-                    optionsSection(player)
+                    .padding(.horizontal, Theme.margin)
                 }
-                .padding()
+                .padding(.bottom, 32)
             }
+            .background(Theme.night)
             .navigationTitle("Now Playing")
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
                 ToolbarItem(placement: .cancellationAction) {
                     Button { dismiss() } label: { Image(systemName: "chevron.down") }
+                        .accessibilityLabel("Close")
                 }
                 if let channel = player.currentChannel {
                     ToolbarItem(placement: .primaryAction) {
+                        let isFavorite = model.library.isFavorite(channel)
                         Button { model.library.toggleFavorite(channel) } label: {
-                            Image(systemName: model.library.isFavorite(channel) ? "star.fill" : "star")
+                            Image(systemName: isFavorite ? "star.fill" : "star")
                         }
+                        .accessibilityLabel(isFavorite ? "Remove from Favorites" : "Add to Favorites")
                     }
                 }
             }
-            .fileImporter(isPresented: $importingSubtitles, allowedContentTypes: [UTType(filenameExtension: "srt") ?? .plainText, UTType(filenameExtension: "vtt") ?? .plainText, .plainText]) { result in
+            .fileImporter(isPresented: $importingSubtitles,
+                          allowedContentTypes: [UTType(filenameExtension: "srt") ?? .plainText, UTType(filenameExtension: "vtt") ?? .plainText, .plainText]) { result in
                 guard case .success(let url) = result else { return }
                 Task {
                     do { try await player.loadExternalSubtitles(from: url); subtitleError = nil }
@@ -105,106 +114,183 @@ struct PlayerScreen: View {
         }
     }
 
-    @ViewBuilder
     private func videoArea(_ player: PlayerController) -> some View {
         ZStack {
+            Color.black
             if !model.driveMonitor.isVideoAllowed {
-                Label("Video paused while driving. Audio keeps playing.", systemImage: "car.fill")
-                    .foregroundStyle(.orange)
+                message("Moving: sound only", icon: "car.fill")
             } else if model.isCarConnected && player.engineKind == .software {
-                Label("Playing on the car display", systemImage: "carplay")
+                message("Playing on the car display", icon: "car.fill")
             } else {
                 VideoSurface(player: player)
             }
             if player.isLoading { ProgressView().tint(.white) }
         }
         .aspectRatio(16 / 9, contentMode: .fit)
-        .frame(maxWidth: .infinity)
-        .background(Color.black)
-        .clipShape(RoundedRectangle(cornerRadius: 10))
     }
 
-    private func transportControls(_ player: PlayerController) -> some View {
-        HStack {
-            Spacer()
-            Button { player.previous() } label: { Image(systemName: "backward.fill") }
-            Spacer()
-            if player.canSeek {
-                Button { player.skip(by: -15) } label: { Image(systemName: "gobackward.15") }
-                Spacer()
-            }
-            Button { player.togglePlayPause() } label: {
-                Image(systemName: player.isPlaying ? "pause.circle.fill" : "play.circle.fill").font(.system(size: 52))
-            }
-            .accessibilityLabel(player.isPlaying ? "Pause" : "Play")
-            Spacer()
-            if player.canSeek {
-                Button { player.skip(by: 15) } label: { Image(systemName: "goforward.15") }
-                Spacer()
-            }
-            Button { player.next() } label: { Image(systemName: "forward.fill") }
-            Spacer()
+    private func message(_ text: String, icon: String) -> some View {
+        VStack(spacing: 10) {
+            Image(systemName: icon).font(.largeTitle)
+            Text(text).font(.headline)
         }
-        .font(.title2)
-        .buttonStyle(.plain)
+        .foregroundStyle(Theme.reflective)
     }
 
     @ViewBuilder
-    private func optionsSection(_ player: PlayerController) -> some View {
+    private func options(_ player: PlayerController) -> some View {
         VStack(alignment: .leading, spacing: 12) {
-            if let channel = player.currentChannel, channel.streamURLs.count > 1 {
-                Button { player.switchLine() } label: {
-                    Label("Line \(player.currentLineIndex + 1) of \(channel.streamURLs.count) – switch", systemImage: "arrow.triangle.swap")
+            LazyVGrid(columns: [GridItem(.adaptive(minimum: 150), spacing: 10)], spacing: 10) {
+                Button { dismiss(); model.openCarMode() } label: { optionLabel("Car Mode", icon: "steeringwheel") }
+                Button {
+                    player.setVideoGravity(player.videoGravity == .resizeAspectFill ? .resizeAspect : .resizeAspectFill)
+                } label: {
+                    player.videoGravity == .resizeAspectFill
+                        ? optionLabel("Show whole picture", icon: "rectangle.arrowtriangle.2.inward")
+                        : optionLabel("Fill the screen", icon: "rectangle.arrowtriangle.2.outward")
                 }
-            }
-
-            Picker("Picture", selection: Binding(
-                get: { player.videoGravity == .resizeAspectFill ? 1 : 0 },
-                set: { player.setVideoGravity($0 == 1 ? .resizeAspectFill : .resizeAspect) }
-            )) {
-                Text("Fit").tag(0)
-                Text("Fill").tag(1)
-            }
-            .pickerStyle(.segmented)
-
-            if player.audioTracks.count > 1 {
-                Menu {
-                    ForEach(player.audioTracks) { track in
-                        Button { player.selectAudioTrack(id: track.id) } label: {
-                            if track.id == player.selectedAudioTrackID { Label(track.name, systemImage: "checkmark") } else { Text(track.name) }
-                        }
-                    }
-                } label: { Label("Audio track", systemImage: "speaker.wave.2") }
-            }
-
-            Menu {
-                Button("Off") { player.selectSubtitleTrack(id: nil); player.clearExternalSubtitles() }
-                ForEach(player.subtitleTracks) { track in
-                    Button { player.selectSubtitleTrack(id: track.id) } label: {
-                        if track.id == player.selectedSubtitleTrackID { Label(track.name, systemImage: "checkmark") } else { Text(track.name) }
+                subtitleMenu(player)
+                if player.audioTracks.count > 1 { audioMenu(player) }
+                if let channel = player.currentChannel, channel.streamURLs.count > 1 {
+                    Button { player.switchLine() } label: {
+                        optionLabel("Line \(player.currentLineIndex + 1) of \(channel.streamURLs.count)", icon: "arrow.triangle.swap")
                     }
                 }
-                Divider()
-                Button("Load subtitle file (.srt, .vtt)…") { importingSubtitles = true }
-            } label: {
-                Label(player.externalSubtitleName ?? "Subtitles", systemImage: "captions.bubble")
             }
-            if let subtitleError { Text(subtitleError).font(.caption).foregroundStyle(.red) }
+            .buttonStyle(TileButtonStyle())
 
-            if player.externalSubtitleName != nil && !model.pro.isPro {
-                Button("Adjust subtitle timing (Pro)") {
-                    model.paywallReason = "Subtitle timing adjustment is part of CarPlayTV Pro."
-                }
-            } else if player.externalSubtitleName != nil {
-                Stepper(value: Binding(get: { player.subtitleOffset }, set: { player.subtitleOffset = $0 }),
-                        in: -30...30, step: 0.25) {
-                    Text("Subtitle delay: \(player.subtitleOffset, specifier: "%+.2f") s")
+            if let subtitleError { Text(subtitleError).font(.callout).foregroundStyle(Theme.alert) }
+            if player.externalSubtitleName != nil {
+                if model.pro.isPro {
+                    Stepper(value: Binding(get: { player.subtitleOffset }, set: { player.subtitleOffset = $0 }), in: -30...30, step: 0.25) {
+                        Text("Subtitle delay \(player.subtitleOffset, specifier: "%+.2f") s")
+                    }
+                } else {
+                    Button("Adjust subtitle timing (Pro)") {
+                        model.paywallReason = "Subtitle timing adjustment is part of CarPlayTV Pro."
+                    }
+                    .frame(minHeight: 44)
                 }
             }
-
-            LabeledContent("Decoder", value: player.engineKind == .software ? "Software (VLC)" : "Hardware")
-                .font(.footnote)
-                .foregroundStyle(.secondary)
         }
+    }
+
+    private func optionLabel(_ title: String, icon: String) -> some View {
+        Label(title, systemImage: icon)
+            .font(.subheadline.weight(.medium))
+            .foregroundStyle(Theme.reflective)
+            .lineLimit(1)
+            .minimumScaleFactor(0.8)
+            .padding(.horizontal, 14)
+            .frame(maxWidth: .infinity, minHeight: 50, alignment: .leading)
+            .background(Theme.surface, in: RoundedRectangle(cornerRadius: Theme.corner))
+    }
+
+    private func audioMenu(_ player: PlayerController) -> some View {
+        Menu {
+            ForEach(player.audioTracks) { track in
+                Button { player.selectAudioTrack(id: track.id) } label: {
+                    if track.id == player.selectedAudioTrackID { Label(track.name, systemImage: "checkmark") } else { Text(track.name) }
+                }
+            }
+        } label: { optionLabel("Audio track", icon: "speaker.wave.2") }
+    }
+
+    private func subtitleMenu(_ player: PlayerController) -> some View {
+        Menu {
+            Button("Off") { player.selectSubtitleTrack(id: nil); player.clearExternalSubtitles() }
+            ForEach(player.subtitleTracks) { track in
+                Button { player.selectSubtitleTrack(id: track.id) } label: {
+                    if track.id == player.selectedSubtitleTrackID { Label(track.name, systemImage: "checkmark") } else { Text(track.name) }
+                }
+            }
+            Divider()
+            Button("Load a subtitle file…") { importingSubtitles = true }
+        } label: { optionLabel(player.externalSubtitleName ?? "Subtitles", icon: "captions.bubble") }
+    }
+
+    @ViewBuilder
+    private func upNext(_ player: PlayerController) -> some View {
+        if player.queue.count > 1, let index = player.currentIndex {
+            let following = Array(player.queue[(index + 1)...].prefix(8))
+            if !following.isEmpty {
+                VStack(alignment: .leading, spacing: 4) {
+                    Text("Up next").font(.title3.bold()).foregroundStyle(Theme.reflective)
+                    ForEach(following) { channel in
+                        ChannelRow(channel: channel, list: player.queue)
+                    }
+                }
+            }
+        }
+    }
+}
+
+/// Position for films and files; a live marker for channels.
+struct ScrubBar: View {
+    @Environment(AppModel.self) private var model
+    @State private var scrubPosition: Double?
+
+    var body: some View {
+        let player = model.player
+        if player.canSeek, let duration = player.duration {
+            let position = min(scrubPosition ?? player.currentTime, duration)
+            VStack(spacing: 2) {
+                Slider(value: Binding(get: { position }, set: { scrubPosition = $0 }), in: 0...max(duration, 1)) { editing in
+                    if !editing, let target = scrubPosition {
+                        player.seek(to: target)
+                        scrubPosition = nil
+                    }
+                }
+                .tint(Theme.amber)
+                .accessibilityLabel("Position")
+                HStack {
+                    Text(Format.time(position)).accessibilityIdentifier("elapsed")
+                    Spacer()
+                    Text("-" + Format.time(duration - position))
+                }
+                .font(.caption.monospacedDigit())
+                .foregroundStyle(Theme.secondaryText)
+            }
+        } else if player.isLive, player.isPlaying {
+            Label("Live", systemImage: "dot.radiowaves.left.and.right")
+                .font(.subheadline.bold())
+                .foregroundStyle(Theme.amber)
+        }
+    }
+}
+
+struct TransportControls: View {
+    @Environment(AppModel.self) private var model
+    let size: CGFloat
+
+    var body: some View {
+        let player = model.player
+        HStack(spacing: 0) {
+            control("backward.end.fill", "Previous") { player.previous() }
+            if player.canSeek { control("gobackward.15", "Back 15 seconds") { player.skip(by: -15) } }
+            Button { player.togglePlayPause() } label: {
+                Image(systemName: player.isPlaying ? "pause.fill" : "play.fill")
+                    .font(.system(size: size * 0.42, weight: .bold))
+                    .foregroundStyle(Theme.night)
+                    .frame(width: size, height: size)
+                    .background(Theme.amber, in: Circle())
+            }
+            .accessibilityLabel(player.isPlaying ? "Pause" : "Play")
+            .frame(maxWidth: .infinity)
+            if player.canSeek { control("goforward.15", "Forward 15 seconds") { player.skip(by: 15) } }
+            control("forward.end.fill", "Next") { player.next() }
+        }
+        .buttonStyle(TileButtonStyle())
+    }
+
+    private func control(_ icon: String, _ label: String, action: @escaping () -> Void) -> some View {
+        Button(action: action) {
+            Image(systemName: icon)
+                .font(.system(size: size * 0.38, weight: .semibold))
+                .foregroundStyle(Theme.reflective)
+                .frame(maxWidth: .infinity, minHeight: max(44, size))
+                .contentShape(Rectangle())
+        }
+        .accessibilityLabel(label)
     }
 }

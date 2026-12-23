@@ -16,6 +16,8 @@ struct SourceContent: Identifiable {
     var error: String?
 }
 
+enum AppTab: Hashable { case home, search, cast, sources, settings }
+
 /// App-wide state shared by the iPhone scene and the CarPlay scene.
 @MainActor
 @Observable
@@ -32,6 +34,8 @@ final class AppModel {
     private(set) var localVideos: [Channel] = []
     private(set) var health: [String: StreamHealth] = [:]
     var isCarConnected = false
+    var selectedTab = AppTab.home
+    var showCarMode = false
 
     /// Running UPnP/DLNA receiver, if Receive is on.
     var receiver: MediaRendererService?
@@ -141,6 +145,14 @@ final class AppModel {
     }
 
     // MARK: - Pro limits
+
+    func openCarMode() {
+        guard pro.isPro else {
+            paywallReason = "Car Mode is part of CarPlayTV Pro."
+            return
+        }
+        showCarMode = true
+    }
 
     var canAddSource: Bool {
         pro.isPro || library.sources.count < ProStore.freeSourceLimit

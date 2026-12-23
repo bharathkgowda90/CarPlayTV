@@ -12,7 +12,7 @@ struct PaywallView: View {
             List {
                 Section {
                     VStack(alignment: .leading, spacing: 8) {
-                        Text("CarPlayTV Pro").font(.title.bold())
+                        Text("CarPlayTV Pro").font(.signage(.title))
                         if let reason { Text(reason).foregroundStyle(.secondary) }
                     }
                     .padding(.vertical, 4)
@@ -20,6 +20,7 @@ struct PaywallView: View {
                 Section("Pro unlocks") {
                     Label("Unlimited sources", systemImage: "list.bullet.rectangle")
                     Label("Unlimited casting and screen mirroring", systemImage: "rectangle.on.rectangle")
+                    Label("Car Mode: big controls for a phone on the dashboard", systemImage: "steeringwheel")
                     Label("Subtitle timing adjustment", systemImage: "captions.bubble")
                 }
                 Section {
@@ -52,6 +53,7 @@ struct PaywallView: View {
                     Section { Text(error).foregroundStyle(.red) }
                 }
             }
+            .themedList()
             .navigationTitle("Upgrade")
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {

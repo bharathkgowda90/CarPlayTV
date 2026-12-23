@@ -41,18 +41,15 @@ final class SmokeTests: XCTestCase {
         app.tabBars.buttons["Cast"].tap()
         snapshot("4-cast")
         app.tabBars.buttons["Home"].tap()
-        let group = app.buttons.matching(NSPredicate(format: "label BEGINSWITH 'Channels'")).firstMatch
-        XCTAssertTrue(group.waitForExistence(timeout: 10))
-        snapshot("5-home-with-source")
-        group.tap()
-        let channel = app.buttons.matching(NSPredicate(format: "label CONTAINS 'devstreaming-cdn.apple.com'")).firstMatch
+        let channel = app.buttons["Test stream"].firstMatch
         XCTAssertTrue(channel.waitForExistence(timeout: 10))
+        snapshot("5-home-with-source")
         channel.tap()
 
-        // The mini player's button reads "Pause" only while the stream is playing.
-        XCTAssertTrue(app.buttons["Pause"].waitForExistence(timeout: 60), "Stream should start playing")
-        snapshot("6-mini-player")
-        app.buttons.matching(NSPredicate(format: "label CONTAINS 'devstreaming-cdn.apple.com'")).allElementsBoundByIndex.last?.tap()
+        // The button reads "Pause" only while the stream is playing.
+        XCTAssertTrue(app.buttons["Pause"].firstMatch.waitForExistence(timeout: 60), "Stream should start playing")
+        snapshot("6-home-playing")
+        app.buttons["open-player"].firstMatch.tap()
         XCTAssertTrue(app.navigationBars["Now Playing"].waitForExistence(timeout: 10))
 
         // Time advances, so frames are really being played.
