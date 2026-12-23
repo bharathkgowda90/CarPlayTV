@@ -42,7 +42,22 @@ jobs:
             -scheme CarPlayTV \
             -destination "id=$SIM_ID" \
             -resultBundlePath Smoke.xcresult \
+            -derivedDataPath build \
             CODE_SIGN_IDENTITY=- DEVELOPMENT_TEAM=
+
+      # For browser simulators such as Appetize: upload this zip there.
+      - name: Zip the simulator app
+        if: always()
+        run: |
+          cd build/Build/Products/Debug-iphonesimulator
+          ditto -c -k --keepParent CarPlayTV.app "$GITHUB_WORKSPACE/CarPlayTV-simulator.zip"
+          ls -lh "$GITHUB_WORKSPACE/CarPlayTV-simulator.zip"
+
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: CarPlayTV-simulator
+          path: CarPlayTV-simulator.zip
 
       - name: Collect screenshots
         if: always()

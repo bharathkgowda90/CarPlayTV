@@ -12,3 +12,4 @@ App/Info.plist
 App/CarPlayTV.entitlements
 Widgets/Info.plist
 BroadcastExtension/Info.plist
+build/
